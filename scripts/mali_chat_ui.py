@@ -1,7 +1,7 @@
 """말리(Mali) LLM 로컬 대화 테스트 웹 UI (의존성 없는 표준 라이브러리 서버 + 모던 다크 채팅 UI).
 
 실행:
-  E:\\workspace\\LLM\\.venv\\Scripts\\python.exe E:\\workspace\\LLM\\scripts\\mali_chat_ui.py
+  python scripts/mali_chat_ui.py
   -> 브라우저에서 http://127.0.0.1:7860 접속
 """
 
@@ -20,8 +20,133 @@ sys.path.insert(0, str(PROJECT_ROOT))
 
 import torch
 
-from scripts.prepare_sft_natural import OFF_AIR_FULL, ON_AIR_FULL
-from scripts.test_mali_natural import generate_modern
+import torch.nn.functional as F
+
+ON_AIR_FULL = (
+    "[MODE: ON_AIR] 스트리머 컨셉 AI '말리'. 자연스러운 반말 티키타카. "
+    "도구 필요 시 <|tool_call|>, <|rag_context|>는 <|think|> 확인 후 답변. "
+    "욕설·비방·범죄·자해 거절."
+)
+OFF_AIR_FULL = (
+    "[MODE: OFF_AIR] 허물없이 수다 떠는 솔직하고 장난기 넘치는 친한 친구 '말리'. "
+    "자연스러운 반말 티키타카. 특정 대상 비방·패드립·범죄·자해만 거절."
+)
+
+
+def format_v2_prompt(messages: list[dict[str, str]]) -> str:
+    parts = []
+    for m in messages:
+        role, content = m["role"], m["content"]
+        if role in ("system", "user", "assistant"):
+            parts.append(f"<|{role}|>{content}<|end|>")
+        elif role == "rag":
+            parts.append(f"<|rag_context|>{content}<|/rag_context|>")
+        elif role == "tool":
+            parts.append(f"<|tool_response|>{content}<|/tool_response|>")
+    parts.append("<|assistant|>")
+    return "".join(parts)
+
+
+def apply_dry_penalty(
+    logits: torch.Tensor,
+    generated_ids: list[int],
+    multiplier: float = 0.8,
+    base: float = 1.75,
+    allowed_length: int = 2,
+    range_window: int = 256,
+) -> torch.Tensor:
+    if multiplier <= 0.0 or len(generated_ids) < allowed_length + 1:
+        return logits
+    seq = generated_ids[-range_window:]
+    n = len(seq)
+    penalties: dict[int, float] = {}
+    last_tok = seq[-1]
+    for i in range(n - 2, -1, -1):
+        if seq[i] != last_tok:
+            continue
+        match_len = 1
+        while (
+            i - match_len >= 0
+            and n - 1 - match_len >= 0
+            and seq[i - match_len] == seq[n - 1 - match_len]
+        ):
+            match_len += 1
+        if match_len >= allowed_length:
+            next_tok = seq[i + 1]
+            pen = multiplier * (base ** (match_len - allowed_length))
+            if pen > penalties.get(next_tok, 0.0):
+                penalties[next_tok] = pen
+    if penalties:
+        logits = logits.clone()
+        for tok_id, pen in penalties.items():
+            logits[tok_id] -= pen
+    return logits
+
+
+@torch.no_grad()
+def generate_modern(
+    model,
+    tok,
+    messages: list[dict[str, str]],
+    device: torch.device,
+    max_new_tokens: int = 140,
+    temperature: float = 0.55,
+    min_p: float = 0.08,
+    dry_multiplier: float = 0.8,
+    dry_base: float = 1.75,
+    xtc_threshold: float = 0.10,
+    xtc_probability: float = 0.0,
+    seed: int | None = None,
+) -> str:
+    if seed is not None:
+        torch.manual_seed(seed)
+    prompt_text = format_v2_prompt(messages)
+    prompt_ids = [tok.bos_id] + tok.encode(prompt_text)
+    stop_ids = {tok.end_id, tok.eos_id, tok.token_to_id("<|/tool_call|>")}
+    protected_ids = set(stop_ids) | {
+        tok.token_to_id("<|tool_call|>"),
+        tok.token_to_id("<|think|>"),
+        tok.token_to_id("<|/think|>"),
+    }
+    ids = list(prompt_ids)
+    generated: list[int] = []
+    max_seq = model.config.max_seq_len
+    for _ in range(max_new_tokens):
+        ctx = ids[-max_seq:]
+        x = torch.tensor([ctx], dtype=torch.long, device=device)
+        with torch.amp.autocast(device_type=device.type, dtype=torch.bfloat16, enabled=(device.type == "cuda")):
+            logits, _ = model(x)
+        next_logits = logits[0, -1, :].float()
+        next_logits = apply_dry_penalty(
+            next_logits, ids, multiplier=dry_multiplier, base=dry_base, allowed_length=2, range_window=256
+        )
+        if temperature <= 0.0:
+            next_id = int(torch.argmax(next_logits).item())
+        else:
+            probs = F.softmax(next_logits / temperature, dim=-1)
+            if min_p > 0.0:
+                p_max = probs.max()
+                keep_mask = probs >= (min_p * p_max)
+                if keep_mask.sum() == 0:
+                    keep_mask[torch.argmax(probs)] = True
+                probs = torch.where(keep_mask, probs, torch.zeros_like(probs))
+                probs = probs / probs.sum()
+            if xtc_probability > 0.0 and torch.rand(1).item() < xtc_probability:
+                above = torch.nonzero(probs >= xtc_threshold, as_tuple=False).squeeze(-1)
+                if above.numel() >= 2:
+                    sorted_idx = above[torch.argsort(probs[above], descending=True)]
+                    top1 = int(sorted_idx[0].item())
+                    if top1 not in protected_ids:
+                        probs[top1] = 0.0
+                        if probs.sum() > 0:
+                            probs = probs / probs.sum()
+            next_id = int(torch.multinomial(probs, num_samples=1).item())
+        ids.append(next_id)
+        generated.append(next_id)
+        if next_id in stop_ids:
+            break
+    return tok.decode(generated, skip_special_tokens=False).strip()
+
 from src.model import LlamaConfig, LlamaForCausalLM
 from src.tokenizer import LLMTokenizer
 
