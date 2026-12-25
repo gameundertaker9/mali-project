@@ -1,0 +1,12 @@
+Copyright (c) 2026 gameundertaker9. All Rights Reserved.
+
+본 저장소의 모든 소스 코드, 문서, 설계 청사진 및 Release로 제공되는 모델 가중치 파일의
+권리는 작성자에게 있으며, 오픈소스 라이선스가 아닙니다.
+
+작성자의 명시적인 사전 허가 없이 본 저장소 및 모델 파일의 전부 또는 일부를
+복제, 수정, 재배포, 재학습(파인튜닝/증류), 외부 서비스 적용 또는 상업적·비상업적 용도로
+사용하는 것을 금합니다. (단순 열람 및 개인 참고 용도 외 사용 불가)
+
+No permission is granted to copy, modify, redistribute, train derivative models from,
+or use any code, documentation, or model weights in this repository without prior
+written permission from the author.
