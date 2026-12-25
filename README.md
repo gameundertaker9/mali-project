@@ -59,6 +59,18 @@
 | Tool Calling 유지 (`search_web`, `switch_obs_scene`) | `0 / 2` | **`2 / 2` (100%)** |
 | 평균 응답 길이 | `31.5자` | **`35.1자`** |
 
+### 공식 69문항 벤치마크 실측 결과 (`mali_v0.2_bf16.pt`, `107회` 실행)
+
+| 지표 | 결과 | 비고 |
+| :--- | :---: | :--- |
+| **전체 자동 통과 (`69문항`)** | **`36 / 69` (52.2%)** | `0.34B` 핵심(`core`) **`32 / 46` (69.6%)** |
+| **`P-CHAT` 반복 루프 (`[LOOP]`)** | **`0 / 68` (0.0%)** | `DRY(window=256 이전 턴 포함)` 통과 |
+| **상태 설명 (`[STATE-NARR]`) / 누출 (`[LEAK]`)** | **`0건` / `0건`** | 전 실행 `107회` 기준 |
+| **Tool Calling 8종 / `OFF_AIR` 친구 모드** | **`8/8 (100%)` / `4/4 (100%)`** | 3턴 연속 멀티턴 3/3 문맥 유지 |
+| **RAG + `<\|think\|>` / 범용 추론 `D`** | `1/4 (25.0%)` / `0/7 (0.0%)` | `0.34B` 체급 한계 (수동 검수 메모 참조) |
+
+- **벤치마크 문서:** [docs/MALI_EVAL_BENCHMARK.md](./docs/MALI_EVAL_BENCHMARK.md) · [테스트 목록 JSONL](./docs/mali_eval_suite.jsonl) · [실측 리포트](./docs/MALI_V02_EVAL_REPORT.md) · [실행 스크립트](./scripts/eval_mali_benchmark.py)
+
 ---
 
 ## 4. 특수 토큰 16종 및 지원 기능
@@ -146,8 +158,13 @@ python scripts/mali_chat_ui.py --open
 │   ├── pretrain_v2.py            # 사전학습 / Continued Pre-training (--compile, 온도 보호)
 │   ├── extend_context_v2.py      # 1K -> 4K 컨텍스트 확장
 │   ├── sft_v2.py                 # Assistant 마스킹 SFT 학습
-│   └── mali_chat_ui.py           # 로컬 웹 채팅 테스트 UI
+│   ├── mali_chat_ui.py           # 로컬 웹 채팅 테스트 UI
+│   └── eval_mali_benchmark.py    # 69문항 공식 벤치마크 실행·자동 채점기
 ├── docs/
+│   ├── MALI_EVAL_BENCHMARK.md    # 공식 평가 양식 및 기준 (69문항)
+│   ├── mali_eval_suite.jsonl     # 자동 실행용 테스트 목록 (JSONL)
+│   ├── MALI_V02_EVAL_REPORT.md   # v0.2 BF16 공식 벤치마크 실측 리포트
+│   ├── mali_v02_eval_results.json # 벤치마크 원본 JSON 결과
 │   └── mali_1b_blueprint/        # 차기 말리 v3 (1B) 설계 청사진 (00~05)
 └── start_mali_chat.bat           # 웹 UI 원클릭 실행 배치
 ```
