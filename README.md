@@ -102,8 +102,22 @@
 
 ---
 
-## 7. 로컬 대화 테스트 웹 UI 실행
+## 7. 모델 다운로드 & 로컬 대화 테스트 웹 UI 실행
 
+### ① 모델 파일 받기 (`GitHub Releases`)
+GitHub 일반 저장소 파일 크기 제한(`100 MB`)을 피하기 위해, 최종 추론용 모델 파일은 우측 **`Releases` (`v0.2`)**에 첨부되어 있습니다.
+
+1. 저장소 우측 **Releases → `v0.2`**에서 아래 2개 파일을 다운로드합니다.
+   - `mali_v0.2_bf16.pt` (`746.7 MiB`, `bfloat16` 추론용 가중치)
+   - `tokenizer.json` (`3.65 MiB`, 커스텀 48K BPE 토크나이저)
+2. 프로젝트 폴더에 아래 위치로 배치합니다.
+   ```text
+   checkpoints/v25_sft_natural_v3_dpo/best.pt   ← mali_v0.2_bf16.pt 이름 변경 후 배치
+   data/v2/tokenizer.json                       ← tokenizer.json 배치
+   ```
+   *(또는 실행 시 `--ckpt <경로> --tokenizer <경로>` 인자로 직접 지정 가능)*
+
+### ② 웹 UI 실행
 별도 웹 프레임워크 설치 없이 Python 표준 라이브러리 + PyTorch만으로 실행됩니다.
 
 ```powershell
@@ -111,7 +125,7 @@
 start_mali_chat.bat
 
 # 또는 직접 실행
-E:\workspace\LLM\.venv\Scripts\python.exe scripts/mali_chat_ui.py --open
+python scripts/mali_chat_ui.py --open
 ```
 
 - **지원 기능:** 체크포인트 실시간 전환, `ON_AIR / OFF_AIR` 토글, 이전 턴 기분 한 문장 입력, RAG 기억 주입, `Temperature / Min-P / DRY / XTC` 슬라이더, `<|tool_call|>` / `<|think|>` 배지 표시, 다시 생성 / 대화 초기화
