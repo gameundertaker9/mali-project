@@ -1,0 +1,13 @@
+.venv/
+cache/
+data/
+checkpoints/
+backups/
+tools/
+unsloth_compiled_cache/
+__pycache__/
+*.pyc
+*.pt
+*.bin
+*.tar
+.env
